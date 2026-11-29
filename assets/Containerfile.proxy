@@ -1,0 +1,20 @@
+# Egress proxy and DeepSeek key broker. One image serves two roles: the
+# long-running squid sidecar, and a throwaway --network none container that
+# runs broker-certgen before squid starts.
+ARG BASE_IMAGE=mirror.gcr.io/library/alpine:3.20
+FROM ${BASE_IMAGE}
+
+# openssl is here for broker-certgen only. squid's TLS (https_port for the
+# broker, tls cache_peer upstream) needs the OpenSSL build Alpine ships.
+RUN apk add --no-cache squid=6.9-r0 ca-certificates openssl \
+    && mkdir -p /etc/squid/conf.d /etc/squid/broker /var/cache/squid \
+    && (chown -R squid:squid /var/cache/squid 2>/dev/null || true) \
+    && rm -f /etc/squid/squid.conf
+
+COPY broker-certgen /usr/local/bin/broker-certgen
+RUN chmod 0555 /usr/local/bin/broker-certgen
+
+USER squid
+
+# squid.conf and both conf.d fragments are mounted read-only per run.
+ENTRYPOINT ["squid", "-N", "-f", "/etc/squid/squid.conf"]

@@ -1,0 +1,43 @@
+# Workspace image: the Codewhale release binary plus a small, ordinary dev
+# toolset. Baked, not mounted: rerun with --build after editing.
+ARG BASE_IMAGE=mirror.gcr.io/library/debian:bookworm-slim
+FROM ${BASE_IMAGE}
+
+# The release binary is static-pie, so the base image's libc does not matter
+# to it. These are for the shell commands the agent runs.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+         ca-certificates curl git openssh-client bash iproute2 procps less \
+         jq python3 ripgrep make \
+    && rm -rf /var/lib/apt/lists/*
+
+# Pinned release and its published SHA-256 (codewhale-artifacts-sha256.txt
+# from the same release). Bumping the version without the hashes fails the
+# build rather than installing an unverified binary.
+ARG CODEWHALE_VERSION=0.10.4
+ARG CODEWHALE_SHA256_AMD64=81d82a15cec265ea72f76515f991ced07aa3fbe377aa3dfb53b70fe4ea30ce60
+ARG CODEWHALE_SHA256_ARM64=4e809350514e7eb161e121227eca4a3ef6c753d4685d697b66d0819a2a3844a2
+RUN set -eu; \
+    case "$(dpkg --print-architecture)" in \
+      amd64) asset=codewhale-linux-x64;   sum="$CODEWHALE_SHA256_AMD64" ;; \
+      arm64) asset=codewhale-linux-arm64; sum="$CODEWHALE_SHA256_ARM64" ;; \
+      *) echo "unsupported architecture" >&2; exit 1 ;; \
+    esac; \
+    curl -fsSL -o /usr/local/bin/codewhale \
+      "https://github.com/codewhale-hq/Codewhale/releases/download/v${CODEWHALE_VERSION}/${asset}"; \
+    echo "${sum}  /usr/local/bin/codewhale" | sha256sum -c -; \
+    chmod 0555 /usr/local/bin/codewhale; \
+    ln -s codewhale /usr/local/bin/codew
+
+RUN groupadd --gid 1000 codewhale \
+    && useradd --create-home --shell /bin/bash --uid 1000 --gid 1000 codewhale \
+    && install -d -m 0700 -o codewhale -g codewhale /home/codewhale/.codewhale
+
+COPY codewhale-entry /usr/local/bin/codewhale-entry
+COPY verify-boundary.sh /usr/local/bin/verify-boundary
+RUN chmod 0555 /usr/local/bin/codewhale-entry /usr/local/bin/verify-boundary
+
+USER codewhale
+WORKDIR /home/codewhale
+ENTRYPOINT ["/usr/local/bin/codewhale-entry"]
+CMD ["codewhale"]

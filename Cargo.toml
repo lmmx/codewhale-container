@@ -1,0 +1,25 @@
+[package]
+name = "codewhale-container"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+description = "Run Codewhale (DeepSeek V4.1 Flash) in rootless Podman with default-deny egress, a brokered API key and a restricted git gateway"
+license = "MIT"
+repository = "https://github.com/lmmx/codewhale-container"
+
+[lib]
+name = "codewhale_container"
+path = "src/lib.rs"
+
+[[bin]]
+name = "codewhale-container"
+path = "src/main.rs"
+
+# No crate dependencies. The runner holds a credential and builds a network
+# boundary; every dependency would be code inside that trust boundary.
+[dependencies]
+
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1
