@@ -1,0 +1,19 @@
+#!/bin/sh
+# Workspace entrypoint. Runs its arguments (normally `codewhale ...`) after
+# making the per-run broker CA trusted alongside the system roots.
+#
+# Codewhale adds SSL_CERT_FILE to its roots; curl, git and OpenSSL replace
+# their roots with it. A bundle of both serves every reader, so a shell
+# command reaching any allowed host still verifies normally.
+set -eu
+
+broker_ca=/run/codewhale-container/broker-ca.pem
+if [ -r "$broker_ca" ]; then
+  bundle=/tmp/codewhale-container-ca.pem
+  cat /etc/ssl/certs/ca-certificates.crt "$broker_ca" > "$bundle"
+  SSL_CERT_FILE="$bundle"
+  export SSL_CERT_FILE
+fi
+
+[ "$#" -gt 0 ] || set -- codewhale
+exec "$@"

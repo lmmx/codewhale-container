@@ -1,0 +1,50 @@
+#!/bin/sh
+# Mint the TLS identity the DeepSeek broker presents to the workspace.
+#
+# usage: broker-certgen HOST OUTDIR
+#
+# Runs once per run, in a --network none container, before squid starts.
+# Writes ca.pem (handed to the workspace), leaf.pem and leaf.key (handed to
+# squid only). The CA's private key is deleted before this script exits, so
+# after the one leaf is signed nothing can sign another: a workspace that
+# somehow read every file the run produced still could not mint a
+# certificate for a different host.
+#
+# The CA is name-constrained to HOST. A TLS client enforcing RFC 5280 name
+# constraints (rustls/webpki, OpenSSL) rejects this CA for any other name, so
+# trusting it in the workspace adds trust for HOST alone.
+set -eu
+
+host="${1:?usage: broker-certgen HOST OUTDIR}"
+out="${2:?usage: broker-certgen HOST OUTDIR}"
+
+case "$host" in
+  *[!a-z0-9.-]*|.*|*.|*..*|"") echo "broker-certgen: refusing host '$host'" >&2; exit 2 ;;
+esac
+
+umask 077
+cd "$out"
+
+openssl req -x509 -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 30 \
+  -subj "/CN=codewhale-container broker CA (single run)" \
+  -addext "basicConstraints=critical,CA:TRUE,pathlen:0" \
+  -addext "keyUsage=critical,keyCertSign" \
+  -addext "nameConstraints=critical,permitted;DNS:$host" \
+  -keyout ca.key -out ca.pem 2>/dev/null
+
+openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
+  -subj "/CN=$host" -keyout leaf.key -out leaf.csr 2>/dev/null
+
+printf 'subjectAltName=DNS:%s\nbasicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=serverAuth\n' \
+  "$host" > leaf.ext
+
+openssl x509 -req -in leaf.csr -CA ca.pem -CAkey ca.key \
+  -set_serial "0x$(openssl rand -hex 16)" -days 30 -extfile leaf.ext \
+  -out leaf.pem 2>/dev/null
+
+rm -f ca.key leaf.csr leaf.ext
+
+# Mounted files arrive owned by root and squid runs as user squid, so the
+# leaf key must be readable by others. The run directory above it is 0700 on
+# the host, which is what keeps other host users out.
+chmod 0644 ca.pem leaf.pem leaf.key
