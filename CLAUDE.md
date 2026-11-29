@@ -34,3 +34,12 @@ Read the smallest thing that answers the question. These are listed in that orde
 - The runner has no crate dependencies. Keep it that way: it holds a credential.
 - The workspace is the only untrusted container. Anything that would put the DeepSeek key, a
   GitHub key, or a host proxy setting inside it is a boundary change, not a convenience.
+
+## No AI attribution
+
+No AI attribution goes into this repository's history or PR metadata: no `Co-authored-by` for
+an AI, no `Claude-Session:` or session links, no "Generated with/by" footers, and no AI author
+or committer identity. Commits are authored and committed as `Louis Maddox
+<louismmx@gmail.com>`. The `no AI attribution` check (`.github/workflows/no-ai-attribution.yml`)
+fails a PR whose commits, title or body carry any of these, and fails on master if one gets
+through.
